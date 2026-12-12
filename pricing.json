@@ -1,0 +1,9 @@
+{
+  "_help": "Fill in the prices from your AI provider's pricing page, in US dollars per 1,000,000 tokens. Leave a price as null if you do not know it: the app will then show token counts only and mark cost as unknown. Never guess: costs shown in the app are ESTIMATES based on these numbers.",
+  "currency": "USD",
+  "last_updated": "",
+  "models": {
+    "claude-sonnet-5-5": {"input_per_million_tokens": null, "output_per_million_tokens": null},
+    "claude-haiku-5-5":  {"input_per_million_tokens": null, "output_per_million_tokens": null}
+  }
+}
