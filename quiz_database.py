@@ -350,3 +350,17 @@ def quality_report():
             " GROUP BY reason ORDER BY total DESC")]
     report["target"] = target_status(report)
     return report
+
+
+def problem_questions(limit=40):
+    """Read-only lists for the Quality Report: questions rejected by validation, and questions students flagged."""
+    with database.connect() as db:
+        rejected = [dict(r) for r in db.execute(
+            "SELECT q.id, q.question_text, q.question_type, q.validation_notes, q.created_at, d.filename"
+            " FROM questions q LEFT JOIN documents d ON d.id = q.document_id"
+            " WHERE q.validation_status = 'rejected' ORDER BY q.id DESC LIMIT ?", (limit,))]
+        flagged = [dict(r) for r in db.execute(
+            "SELECT f.question_id AS id, f.kind, f.comment, f.created_at, q.question_text, d.filename"
+            " FROM question_feedback f JOIN questions q ON q.id = f.question_id"
+            " LEFT JOIN documents d ON d.id = q.document_id ORDER BY f.rowid DESC LIMIT ?", (limit,))]
+    return {"rejected": rejected, "flagged": flagged}

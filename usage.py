@@ -84,3 +84,12 @@ def recent(limit=30):
             " a.purpose, a.input_tokens, a.output_tokens, a.cost, a.from_cache"
             " FROM api_usage a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT ?",
             (limit,))]
+
+
+def today_by_user(now=None):
+    """Real AI requests made today, per student (cache hits are free and not counted)."""
+    with database.connect() as db:
+        return [dict(r) for r in db.execute(
+            "SELECT COALESCE(u.username, '(system)') AS username, COUNT(*) AS calls FROM api_usage a"
+            " LEFT JOIN users u ON u.id = a.user_id WHERE a.from_cache = 0 AND substr(a.created_at, 1, 10) = ?"
+            " GROUP BY a.user_id ORDER BY calls DESC", (_stamp(now)[:10],))]

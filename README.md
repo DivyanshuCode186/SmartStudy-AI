@@ -97,11 +97,23 @@ data/    created on first run: database, PDF copies, app.log   (never share it)
 ## Updating from an older version
 Copy your old `data` folder and `.env` into the new folder. See `docs/DATABASE.md`.
 
+## Using Google Gemini (free tier) instead of Anthropic
+Make a key at aistudio.google.com, then in `.env` put it after `GEMINI_API_KEY=` and leave `ANTHROPIC_API_KEY` as it is.
+The app uses whichever key is filled in (or set `AI_PROVIDER=gemini`). Default model: `gemini-2.5-flash`; change it with
+`GENERATION_MODEL` / `VERIFICATION_MODEL` if Google renames it. Free-tier limits apply and Google may use free-tier data,
+so do not upload private notes. Gemini support was tested only with a faked reply, not with a real key.
+
+## Light and Dark mode
+Use the **Appearance** switch (sun / moon) in the sidebar, or in the top-right corner of the login page. Your choice is
+saved in a small browser cookie (`smartstudy_theme`, one year), so it stays after you move between pages, log out and in,
+or restart the browser. Nothing is stored in the database. Clearing your browser cookies resets it to Light.
+
 ## Known limitations (please read)
 
 - **No real AI run was done during development.** Real question quality, the 45/50 target and the real cost of a 30-page
   PDF are unmeasured. The 30-page test used a simulated AI (see `docs/TEST_RESULTS.md`).
 - `setup.bat` and `run.bat` were written but not run on Windows.
+- Dark mode may flash white for a moment when the page first loads (Streamlit paints its own background before the app runs).
 - OCR is good for printed text, poor for handwriting. Two-column pages and equations may come out in odd order.
 - No password reset. Reminders work only while the app is open. No HTTPS: use on your own computer only.
 - Dollar costs are estimates from the prices you enter; token counts for the AI come from the provider.

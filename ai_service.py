@@ -9,8 +9,9 @@ import pricing
 SETUP_MESSAGE = (
     "AI is not set up yet.\n\n"
     "1. In the SmartStudyAI folder, copy `.env.example` to a new file named `.env`.\n"
-    "2. Open `.env` in Notepad and put your key after `ANTHROPIC_API_KEY=`.\n"
-    "3. Save it and restart the app (Ctrl + C, then run it again)."
+    "2. Open `.env` in Notepad and put your key after `ANTHROPIC_API_KEY=` (Anthropic) "
+    "or `GEMINI_API_KEY=` (Google Gemini, has a free tier).\n"
+    "3. Save it and restart the app (close the black window, then run it again)."
 )
 
 
@@ -23,7 +24,8 @@ class AIError(Exception):
 
 
 def is_configured():
-    return bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
+    name = "GEMINI_API_KEY" if config.AI_PROVIDER == "gemini" else "ANTHROPIC_API_KEY"
+    return bool(os.environ.get(name, "").strip())
 
 
 def parse_json(text):
@@ -81,3 +83,70 @@ class AnthropicAI:
                  "output_tokens": response.usage.output_tokens}
         usage["cost"] = pricing.cost_for(model, usage["input_tokens"], usage["output_tokens"])
         return parse_json(text), usage
+
+
+
+class GeminiAI:
+    """Google Gemini over plain HTTPS (no extra package). Same ask_json(...) as AnthropicAI."""
+    URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+    def __init__(self):
+        if not is_configured():
+            raise AINotConfigured(SETUP_MESSAGE)
+        self._key = os.environ["GEMINI_API_KEY"].strip()
+
+    def ask_json(self, system, user, model, max_tokens):
+        import urllib.error
+        import urllib.request
+        generation = {"maxOutputTokens": max_tokens, "responseMimeType": "application/json"}
+        if "2.5-flash" in model:
+            generation["thinkingConfig"] = {"thinkingBudget": 0}   # thinking tokens would eat the reply budget
+        elif model.startswith("gemini-3"):
+            generation["maxOutputTokens"] = max_tokens * 3         # leave room for the model's thinking tokens
+        body = {"systemInstruction": {"parts": [{"text": system}]},
+                "contents": [{"role": "user", "parts": [{"text": user}]}],
+                "generationConfig": generation}
+        request = urllib.request.Request(
+            self.URL.format(model=model), data=json.dumps(body).encode("utf-8"), method="POST",
+            headers={"Content-Type": "application/json", "x-goog-api-key": self._key})
+        try:
+            with urllib.request.urlopen(request, timeout=config.AI_TIMEOUT_SECONDS) as reply:
+                data = json.loads(reply.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            if error.code in (400, 401, 403):
+                try:
+                    detail = json.loads(error.read().decode("utf-8"))["error"]["message"][:200]
+                except Exception:
+                    detail = ""
+                raise AINotConfigured("Google rejected the request (code %d). Check GEMINI_API_KEY in your .env "
+                                      "file, and that the Gemini API is allowed for that key. %s"
+                                      % (error.code, detail)) from error
+            if error.code == 404:
+                raise AINotConfigured(f"The model name '{model}' was not found. Check GENERATION_MODEL / "
+                                      "VERIFICATION_MODEL in your .env file.") from error
+            if error.code == 429:
+                raise AIError("The free Gemini limit was reached for now. Wait a minute (or until tomorrow) "
+                              "and try again.") from error
+            raise AIError(f"The AI service returned an error (code {error.code}).") from error
+        except (urllib.error.URLError, TimeoutError, OSError) as error:
+            raise AIError("Could not reach the AI service. Check your internet connection.") from error
+        except ValueError as error:
+            raise AIError("The AI service sent an unreadable reply.") from error
+
+        candidates = data.get("candidates") or []
+        if not candidates:
+            raise AIError("The AI returned no answer (it may have refused the text). Try different notes.")
+        candidate = candidates[0]
+        if candidate.get("finishReason") == "MAX_TOKENS":
+            raise AIError("The AI reply was cut off. Try fewer questions.")
+        text = "".join(part.get("text", "") for part in (candidate.get("content") or {}).get("parts", []))
+        meta = data.get("usageMetadata") or {}
+        usage = {"input_tokens": int(meta.get("promptTokenCount", 0)),
+                 "output_tokens": int(meta.get("candidatesTokenCount", 0)) + int(meta.get("thoughtsTokenCount", 0))}
+        usage["cost"] = pricing.cost_for(model, usage["input_tokens"], usage["output_tokens"])
+        return parse_json(text), usage
+
+
+def make_ai():
+    """The AI client for the provider chosen in .env (default: Anthropic)."""
+    return GeminiAI() if config.AI_PROVIDER == "gemini" else AnthropicAI()

@@ -74,8 +74,25 @@ def _number(name, default):
         return default
 
 
-GENERATION_MODEL = os.environ.get("GENERATION_MODEL", "claude-sonnet-5-5")
-VERIFICATION_MODEL = os.environ.get("VERIFICATION_MODEL", "claude-sonnet-5-5")
+def _has_key(name):
+    value = os.environ.get(name, "").strip()
+    return bool(value) and not value.lower().startswith("paste")   # the .env.example placeholder is not a key
+
+
+def _choose_provider():
+    """AI_PROVIDER=anthropic or gemini wins. Otherwise use whichever key is really filled in."""
+    wanted = os.environ.get("AI_PROVIDER", "").strip().lower()
+    if wanted in ("anthropic", "gemini"):
+        return wanted
+    if not _has_key("ANTHROPIC_API_KEY") and _has_key("GEMINI_API_KEY"):
+        return "gemini"
+    return "anthropic"
+
+
+AI_PROVIDER = _choose_provider()
+_DEFAULT_MODEL = "gemini-3.5-flash-lite" if AI_PROVIDER == "gemini" else "claude-sonnet-5-5"
+GENERATION_MODEL = os.environ.get("GENERATION_MODEL", "").strip() or _DEFAULT_MODEL
+VERIFICATION_MODEL = os.environ.get("VERIFICATION_MODEL", "").strip() or _DEFAULT_MODEL
 AI_TIMEOUT_SECONDS = 120
 
 MAX_QUESTIONS_PER_REQUEST = _number("MAX_QUESTIONS_PER_REQUEST", 20)
@@ -90,7 +107,6 @@ DUPLICATE_SIMILARITY = 0.85       # questions this alike count as duplicates
 VERIFY_BATCH_SIZE = 10
 
 # ================= Step 4: cost limits, topics, admin =================
-AI_PROVIDER = "anthropic"
 PRICING_FILE = BASE_DIR / "pricing.json"      # prices live here, not in code
 
 # Limits (change them in .env). Every limit gives the student a clear message when reached.
